@@ -212,4 +212,351 @@ AND b.booking_status IN (
     'awaiting_advance',
     'confirmed'
 );
+
+CREATE VIEW vw_booking_payments AS
+SELECT
+    b.booking_id,
+    b.booking_number,
+    c.full_name AS customer_name,
+    q.quotation_id,
+    q.total_amount,
+    q.advance_required,
+
+    COALESCE(SUM(p.amount) FILTER (
+        WHERE p.payment_status = 'verified'
+        AND p.payment_type <> 'refund'
+    ), 0) AS total_received,
+
+    COALESCE(SUM(p.amount) FILTER (
+        WHERE p.payment_status = 'verified'
+        AND p.payment_type = 'refund'
+    ), 0) AS total_refunded,
+
+    q.total_amount -
+
+    COALESCE(SUM(
+        CASE
+            WHEN p.payment_status = 'verified'
+            AND p.payment_type = 'refund'
+                THEN -p.amount
+
+            WHEN p.payment_status = 'verified'
+                THEN p.amount
+
+            ELSE 0
+        END
+    ), 0) AS remaining_balance
+
+FROM bookings b
+
+JOIN customers c
+    ON b.customer_id = c.customer_id
+
+JOIN quotations q
+    ON b.booking_id = q.booking_id
+    AND q.quotation_status = 'accepted'
+
+LEFT JOIN payments p
+    ON b.booking_id = p.booking_id
+
+GROUP BY
+    b.booking_id,
+    c.customer_id,
+    q.quotation_id;
+
+CREATE VIEW vw_monthly_revenue AS
+SELECT
+    DATE_TRUNC(
+        'month',
+        payment_date AT TIME ZONE 'Asia/Kolkata'
+    )::date AS revenue_month,
+
+    COUNT(*) AS total_transactions,
+
+    COALESCE(SUM(amount) FILTER (
+        WHERE payment_type = 'advance'
+    ), 0) AS advance_received,
+
+    COALESCE(SUM(amount) FILTER (
+        WHERE payment_type = 'balance'
+    ), 0) AS balance_received,
+
+    COALESCE(SUM(amount) FILTER (
+        WHERE payment_type = 'full_payment'
+    ), 0) AS full_payments_received,
+
+    COALESCE(SUM(amount) FILTER (
+        WHERE payment_type = 'refund'
+    ), 0) AS total_refunds,
+
+    SUM(
+        CASE
+            WHEN payment_type = 'refund'
+                THEN -amount
+            ELSE amount
+        END
+    ) AS net_revenue
+
+FROM payments
+
+WHERE payment_status = 'verified'
+
+GROUP BY 1;
+CREATE VIEW vw_pending_payments AS
+SELECT *
+FROM vw_booking_payments
+WHERE remaining_balance > 0;
+
+CREATE VIEW vw_invoice_details AS
+SELECT
+    i.invoice_id,
+    i.invoice_number,
+    i.invoice_date,
+    i.due_date,
+    b.booking_number,
+    i.customer_name,
+    i.customer_phone,
+    i.total_amount,
+    i.invoice_status,
+    i.invoice_pdf_url,
+
+    COALESCE(SUM(
+        CASE
+            WHEN p.payment_status = 'verified'
+            AND p.payment_type = 'refund'
+                THEN -p.amount
+
+            WHEN p.payment_status = 'verified'
+                THEN p.amount
+
+            ELSE 0
+        END
+    ), 0) AS amount_paid,
+
+    i.total_amount - COALESCE(SUM(
+        CASE
+            WHEN p.payment_status = 'verified'
+            AND p.payment_type = 'refund'
+                THEN -p.amount
+
+            WHEN p.payment_status = 'verified'
+                THEN p.amount
+
+            ELSE 0
+        END
+    ), 0) AS remaining_balance
+
+FROM invoices i
+
+JOIN bookings b
+    ON i.booking_id = b.booking_id
+
+LEFT JOIN payments p
+    ON i.booking_id = p.booking_id
+
+GROUP BY
+    i.invoice_id,
+    b.booking_number;
+
+CREATE VIEW vw_batch_stock AS
+SELECT
+    pb.batch_id,
+    pb.product_id,
+    p.product_name,
+    p.brand_name,
+    p.unit,
+
+    pb.batch_number,
+    pb.purchase_date,
+    pb.expiry_date,
+    pb.opened_date,
+    pb.pao_months,
+    pb.purchase_cost,
+
+    LEAST(
+        pb.expiry_date,
+        (
+            pb.opened_date +
+            MAKE_INTERVAL(months => pb.pao_months)
+        )::date
+    ) AS effective_expiry_date,
+
+    COALESCE(SUM(
+        CASE
+            WHEN it.transaction_type IN (
+                'purchase',
+                'adjustment_in'
+            )
+                THEN it.quantity
+
+            WHEN it.transaction_type IN (
+                'usage',
+                'wastage',
+                'adjustment_out'
+            )
+                THEN -it.quantity
+
+            ELSE 0
+        END
+    ), 0) AS current_stock
+
+FROM product_batches pb
+
+JOIN products p
+    ON pb.product_id = p.product_id
+
+LEFT JOIN inventory_transactions it
+    ON pb.batch_id = it.batch_id
+
+GROUP BY
+    pb.batch_id,
+    p.product_id;
+
+CREATE VIEW vw_expiry_alerts AS
+SELECT
+    batch_id,
+    product_id,
+    product_name,
+    brand_name,
+    batch_number,
+    current_stock,
+    expiry_date,
+    effective_expiry_date,
+
+    effective_expiry_date -
+    (NOW() AT TIME ZONE 'Asia/Kolkata')::date
+        AS days_remaining,
+
+    CASE
+        WHEN effective_expiry_date IS NULL
+            THEN 'unknown'
+
+        WHEN effective_expiry_date <=
+            (NOW() AT TIME ZONE 'Asia/Kolkata')::date
+            THEN 'expired'
+
+        WHEN effective_expiry_date <=
+            (NOW() AT TIME ZONE 'Asia/Kolkata')::date + 30
+            THEN 'expiring_soon'
+
+        ELSE 'available'
+    END AS expiry_status
+
+FROM vw_batch_stock
+
+WHERE current_stock > 0;
+
+CREATE VIEW vw_product_stock AS
+SELECT
+    p.product_id,
+    p.product_name,
+    p.brand_name,
+    p.category,
+    p.unit,
+    p.reorder_level,
+
+    COALESCE(SUM(bs.current_stock), 0)
+        AS total_stock,
+
+    COALESCE(SUM(bs.current_stock) FILTER (
+        WHERE bs.effective_expiry_date >
+            (NOW() AT TIME ZONE 'Asia/Kolkata')::date
+        AND bs.current_stock > 0
+    ), 0) AS usable_stock,
+
+    COALESCE(SUM(bs.current_stock) FILTER (
+        WHERE bs.effective_expiry_date <=
+            (NOW() AT TIME ZONE 'Asia/Kolkata')::date
+        AND bs.current_stock > 0
+    ), 0) AS expired_stock,
+
+    COALESCE(SUM(bs.current_stock) FILTER (
+        WHERE bs.effective_expiry_date IS NULL
+        AND bs.current_stock > 0
+    ), 0) AS unknown_expiry_stock
+
+FROM products p
+
+LEFT JOIN vw_batch_stock bs
+    ON p.product_id = bs.product_id
+
+GROUP BY p.product_id;
+
+CREATE VIEW vw_low_stock_alerts AS
+SELECT
+    product_id,
+    product_name,
+    brand_name,
+    category,
+    unit,
+    usable_stock,
+    reorder_level,
+
+    CASE
+        WHEN usable_stock <= 0
+            THEN 'out_of_stock'
+
+        ELSE 'low_stock'
+    END AS stock_status
+
+FROM vw_product_stock
+
+WHERE usable_stock <= reorder_level;
+
+CREATE VIEW vw_public_products AS
+SELECT
+    product_id,
+    product_name,
+    brand_name,
+    category,
+    description,
+    ingredients,
+    usage_instructions,
+    image_url,
+    model_3d_url,
+    product_website_url,
+    is_featured,
+    display_order
+
+FROM products
+
+WHERE is_active = TRUE
+AND is_published = TRUE;
+
+CREATE VIEW vw_monthly_product_usage AS
+SELECT
+    DATE_TRUNC(
+        'month',
+        it.transaction_date AT TIME ZONE 'Asia/Kolkata'
+    )::date AS usage_month,
+
+    p.product_id,
+    p.product_name,
+    p.brand_name,
+    p.category,
+    p.unit,
+
+    COALESCE(SUM(it.quantity) FILTER (
+        WHERE it.transaction_type = 'purchase'
+    ), 0) AS purchased_quantity,
+
+    COALESCE(SUM(it.quantity) FILTER (
+        WHERE it.transaction_type = 'usage'
+    ), 0) AS used_quantity,
+
+    COALESCE(SUM(it.quantity) FILTER (
+        WHERE it.transaction_type = 'wastage'
+    ), 0) AS wasted_quantity
+
+FROM inventory_transactions it
+
+JOIN product_batches pb
+    ON it.batch_id = pb.batch_id
+
+JOIN products p
+    ON pb.product_id = p.product_id
+
+GROUP BY
+    1,
+    p.product_id;
 commit;

@@ -96,4 +96,67 @@ ON availability(specific_date);
 
 CREATE INDEX idx_availability_day
 ON availability(day_of_week);
+
+CREATE INDEX idx_quotations_booking
+ON quotations(booking_id);
+
+CREATE INDEX idx_quotations_status
+ON quotations(quotation_status);
+
+CREATE INDEX idx_payments_booking
+ON payments(booking_id);
+
+CREATE INDEX idx_payments_quotation
+ON payments(quotation_id);
+
+CREATE INDEX idx_payments_date
+ON payments(payment_date);
+
+CREATE INDEX idx_payments_status
+ON payments(payment_status);
+
+CREATE INDEX idx_payments_method
+ON payments(payment_method);
+
+CREATE INDEX idx_payments_original
+ON payments(original_payment_id);
+
+CREATE INDEX idx_invoices_date
+ON invoices(invoice_date);
+
+CREATE INDEX idx_invoices_status
+ON invoices(invoice_status);
+
+CREATE INDEX idx_reference_images_booking
+ON reference_images(booking_id);
+
+CREATE INDEX idx_products_category
+ON products(category);
+
+CREATE INDEX idx_products_brand
+ON products(brand_name);
+
+CREATE INDEX idx_products_active
+ON products(is_active);
+
+CREATE INDEX idx_products_published
+ON products(is_published);
+
+CREATE INDEX idx_product_batches_product
+ON product_batches(product_id);
+
+CREATE INDEX idx_product_batches_expiry
+ON product_batches(expiry_date);
+
+CREATE INDEX idx_inventory_batch
+ON inventory_transactions(batch_id);
+
+CREATE INDEX idx_inventory_booking
+ON inventory_transactions(booking_id);
+
+CREATE INDEX idx_inventory_date
+ON inventory_transactions(transaction_date);
+
+CREATE INDEX idx_inventory_type
+ON inventory_transactions(transaction_type);
 COMMIT;
