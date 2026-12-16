@@ -559,4 +559,314 @@ JOIN products p
 GROUP BY
     1,
     p.product_id;
+
+CREATE VIEW vw_monthly_expenses AS
+SELECT
+    DATE_TRUNC(
+        'month', expense_date::timestamp
+    )::date AS expense_month,
+
+    COUNT(*) AS total_expenses,
+    SUM(amount) AS total_expense_amount
+
+FROM expenses
+
+GROUP BY 1;
+
+CREATE VIEW vw_monthly_finance AS
+SELECT
+    COALESCE(
+        r.revenue_month,
+        e.expense_month
+    ) AS finance_month,
+
+    COALESCE(r.net_revenue, 0) AS total_revenue,
+
+    COALESCE(e.total_expense_amount, 0)
+        AS total_expenses,
+
+    COALESCE(r.net_revenue, 0) -
+    COALESCE(e.total_expense_amount, 0)
+        AS net_earnings
+
+FROM vw_monthly_revenue r
+
+FULL OUTER JOIN vw_monthly_expenses e
+    ON r.revenue_month = e.expense_month;
+
+CREATE VIEW vw_expense_categories AS
+SELECT
+    DATE_TRUNC(
+        'month', expense_date::timestamp
+    )::date AS expense_month,
+
+    expense_category,
+    COUNT(*) AS total_transactions,
+    SUM(amount) AS total_amount
+
+FROM expenses
+
+GROUP BY 1, expense_category;
+
+CREATE VIEW vw_public_reviews AS
+SELECT
+    review_id,
+    customer_display_name,
+    customer_image_url,
+    rating,
+    review_title,
+    review_text,
+    owner_response,
+    is_featured,
+    created_at
+
+FROM reviews
+
+WHERE is_published = TRUE
+AND consent_confirmed = TRUE
+AND moderation_status = 'approved';
+
+CREATE VIEW vw_rating_summary AS
+SELECT
+    COUNT(*) AS total_reviews,
+
+    ROUND(AVG(rating), 2) AS average_rating,
+
+    COUNT(*) FILTER (
+        WHERE rating = 5
+    ) AS five_star,
+
+    COUNT(*) FILTER (
+        WHERE rating = 4
+    ) AS four_star,
+
+    COUNT(*) FILTER (
+        WHERE rating = 3
+    ) AS three_star,
+
+    COUNT(*) FILTER (
+        WHERE rating = 2
+    ) AS two_star,
+
+    COUNT(*) FILTER (
+        WHERE rating = 1
+    ) AS one_star
+
+FROM reviews
+
+WHERE moderation_status = 'approved';
+
+CREATE VIEW vw_public_website_content AS
+SELECT
+    content_id,
+    page_name,
+    section_name,
+    content_key,
+    title,
+    subtitle,
+    description,
+    image_url,
+    video_url,
+    model_3d_url,
+    button_text,
+    button_link,
+    content_data,
+    animation_settings,
+    style_settings,
+    display_order
+
+FROM website_content
+
+WHERE is_active = TRUE
+AND is_published = TRUE;
+
+CREATE VIEW vw_public_media AS
+SELECT
+    asset_id,
+    asset_name,
+    asset_type,
+    file_url,
+    thumbnail_url,
+    file_format,
+    alt_text,
+    description
+
+FROM media_assets
+
+WHERE is_active = TRUE
+AND visibility = 'public'
+AND consent_confirmed = TRUE;
+
+CREATE VIEW vw_chatbot_training_data AS
+SELECT
+    intent_id,
+    intent_name,
+    intent_category,
+    training_patterns,
+    responses,
+    keywords,
+    language,
+    confidence_threshold,
+    requires_professional_help
+
+FROM chatbot_intents
+
+WHERE is_active = TRUE
+AND is_approved = TRUE;
+
+CREATE VIEW vw_unread_notifications AS
+SELECT
+    notification_id,
+    user_id,
+    notification_type,
+    title,
+    message,
+    priority,
+    reference_type,
+    reference_id,
+    action_url,
+    created_at
+
+FROM notifications
+
+WHERE is_read = FALSE
+AND scheduled_at <= NOW()
+AND (
+    expires_at IS NULL
+    OR expires_at > NOW()
+);
+
+CREATE VIEW vw_user_activity AS
+SELECT
+    a.audit_id,
+    u.full_name,
+    r.role_name,
+    a.action_type,
+    a.module_name,
+    a.table_name,
+    a.record_id,
+    a.description,
+    a.action_status,
+    a.created_at
+
+FROM audit_logs a
+
+LEFT JOIN users u
+    ON a.user_id = u.user_id
+
+LEFT JOIN roles r
+    ON u.role_id = r.role_id;
+
+CREATE VIEW vw_monthly_visitors AS
+SELECT
+    DATE_TRUNC(
+        'month',
+        visited_at AT TIME ZONE 'Asia/Kolkata'
+    )::date AS visitor_month,
+
+    COUNT(*) AS total_visits,
+
+    COUNT(DISTINCT phone) AS unique_phone_numbers
+
+FROM website_visitors
+
+GROUP BY 1;
+
+CREATE VIEW vw_popular_services AS
+SELECT
+    s.service_id,
+    s.service_name,
+
+    COUNT(DISTINCT b.booking_id)
+        AS total_bookings,
+
+    SUM(bi.quantity) AS total_services,
+
+    SUM(bi.total_price) AS gross_service_value
+
+FROM booking_items bi
+
+JOIN services s
+    ON bi.service_id = s.service_id
+
+JOIN bookings b
+    ON bi.booking_id = b.booking_id
+
+WHERE b.booking_status = 'completed'
+
+GROUP BY s.service_id;
+
+CREATE VIEW vw_popular_looks AS
+SELECT
+    ml.look_id,
+    ml.look_name,
+
+    COUNT(DISTINCT b.booking_id)
+        AS total_bookings,
+
+    SUM(bi.quantity) AS total_selections
+
+FROM booking_items bi
+
+JOIN makeup_looks ml
+    ON bi.look_id = ml.look_id
+
+JOIN bookings b
+    ON bi.booking_id = b.booking_id
+
+WHERE b.booking_status = 'completed'
+
+GROUP BY ml.look_id;
+
+CREATE VIEW vw_booking_sources AS
+SELECT
+    booking_source,
+    COUNT(*) AS total_bookings,
+
+    COUNT(*) FILTER (
+        WHERE booking_status = 'completed'
+    ) AS completed_bookings
+
+FROM bookings
+
+GROUP BY booking_source;
+
+CREATE VIEW vw_customer_retention AS
+SELECT
+    c.customer_id,
+
+    COUNT(b.booking_id) AS completed_bookings,
+
+    MIN(b.event_date) AS first_booking,
+
+    MAX(b.event_date) AS latest_booking,
+
+    CASE
+        WHEN COUNT(b.booking_id) > 1
+            THEN 'returning_customer'
+        ELSE 'new_customer'
+    END AS customer_type
+
+FROM customers c
+
+JOIN bookings b
+    ON c.customer_id = b.customer_id
+
+WHERE b.booking_status = 'completed'
+
+GROUP BY c.customer_id;
+
+CREATE VIEW vw_visitor_export AS
+SELECT
+    visitor_id,
+    full_name,
+    phone,
+    visitor_source,
+    privacy_consent,
+    marketing_consent,
+
+    visited_at AT TIME ZONE 'Asia/Kolkata'
+        AS visit_datetime
+
+FROM website_visitors;
 commit;

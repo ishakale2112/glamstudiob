@@ -237,5 +237,43 @@ CREATE TABLE invoices (
     )
 );
 
+CREATE TABLE expenses (
+    expense_id BIGSERIAL PRIMARY KEY,
 
+    booking_id BIGINT
+        REFERENCES bookings(booking_id)
+        ON DELETE RESTRICT,
+
+    batch_id BIGINT
+        REFERENCES product_batches(batch_id)
+        ON DELETE RESTRICT,
+
+    expense_category VARCHAR(100) NOT NULL,
+    expense_title VARCHAR(150) NOT NULL,
+    description TEXT,
+
+    amount NUMERIC(14,2) NOT NULL
+        CHECK (amount > 0),
+
+    expense_date DATE NOT NULL DEFAULT CURRENT_DATE,
+
+    payment_method VARCHAR(30)
+        CHECK (payment_method IN (
+            'cash',
+            'upi',
+            'card',
+            'bank_transfer',
+            'other'
+        )),
+
+    vendor_name VARCHAR(150),
+    receipt_url TEXT,
+    notes TEXT,
+
+    recorded_by BIGINT REFERENCES users(user_id),
+    updated_by BIGINT REFERENCES users(user_id),
+
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
 COMMIT;

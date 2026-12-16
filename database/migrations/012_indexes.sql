@@ -159,4 +159,61 @@ ON inventory_transactions(transaction_date);
 
 CREATE INDEX idx_inventory_type
 ON inventory_transactions(transaction_type);
+
+CREATE INDEX IF NOT EXISTS idx_expenses_booking
+ON expenses(booking_id);
+
+CREATE INDEX IF NOT EXISTS idx_expenses_batch
+ON expenses(batch_id);
+
+CREATE INDEX IF NOT EXISTS idx_expenses_date
+ON expenses(expense_date);
+
+CREATE INDEX IF NOT EXISTS idx_expenses_category
+ON expenses(expense_category);
+
+CREATE INDEX IF NOT EXISTS idx_reviews_rating
+ON reviews(rating);
+
+CREATE INDEX IF NOT EXISTS idx_reviews_published
+ON reviews(is_published);
+
+CREATE INDEX IF NOT EXISTS idx_reviews_moderation
+ON reviews(moderation_status);
+
+CREATE INDEX IF NOT EXISTS idx_content_page
+ON website_content(page_name);
+
+CREATE INDEX IF NOT EXISTS idx_content_published
+ON website_content(is_published);
+
+CREATE INDEX IF NOT EXISTS idx_media_type
+ON media_assets(asset_type);
+
+CREATE INDEX IF NOT EXISTS idx_media_visibility
+ON media_assets(visibility);
+
+CREATE INDEX IF NOT EXISTS idx_chatbot_category
+ON chatbot_intents(intent_category);
+
+CREATE INDEX IF NOT EXISTS idx_chatbot_active
+ON chatbot_intents(is_active);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user
+ON notifications(user_id);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_read
+ON notifications(user_id, is_read);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_type
+ON notifications(notification_type);
+
+CREATE INDEX IF NOT EXISTS idx_audit_user
+ON audit_logs(user_id);
+
+CREATE INDEX IF NOT EXISTS idx_audit_module
+ON audit_logs(module_name);
+
+CREATE INDEX IF NOT EXISTS idx_audit_date
+ON audit_logs(created_at);
 COMMIT;
