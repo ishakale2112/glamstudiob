@@ -30,4 +30,31 @@ ON packages(is_active);
 
 CREATE INDEX idx_package_items_service
 ON package_items(service_id);
+
+CREATE INDEX idx_looks_category
+ON makeup_looks(category_id);
+
+CREATE INDEX idx_looks_service
+ON makeup_looks(service_id);
+
+CREATE INDEX idx_looks_published
+ON makeup_looks(is_published);
+
+CREATE INDEX idx_look_images_look
+ON look_images(look_id);
+
+CREATE INDEX idx_portfolio_business
+ON portfolio(business_id);
+
+CREATE INDEX idx_portfolio_category
+ON portfolio(category_id);
+
+CREATE INDEX idx_portfolio_look
+ON portfolio(look_id);
+
+CREATE INDEX idx_portfolio_published
+ON portfolio(is_published);
+
+CREATE INDEX idx_portfolio_media
+ON portfolio_media(portfolio_id);
 COMMIT;
