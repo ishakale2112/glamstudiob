@@ -57,4 +57,43 @@ ON portfolio(is_published);
 
 CREATE INDEX idx_portfolio_media
 ON portfolio_media(portfolio_id);
+
+CREATE INDEX idx_bookings_customer
+ON bookings(customer_id);
+
+CREATE INDEX idx_bookings_package
+ON bookings(package_id);
+
+CREATE INDEX idx_bookings_date
+ON bookings(event_date);
+
+CREATE INDEX idx_bookings_status
+ON bookings(booking_status);
+
+CREATE INDEX idx_bookings_start_time
+ON bookings(start_time);
+
+CREATE INDEX idx_bookings_source
+ON bookings(booking_source);
+
+CREATE INDEX idx_booking_items_booking
+ON booking_items(booking_id);
+
+CREATE INDEX idx_booking_items_service
+ON booking_items(service_id);
+
+CREATE INDEX idx_booking_items_look
+ON booking_items(look_id);
+
+CREATE INDEX idx_booking_history_booking
+ON booking_history(booking_id);
+
+CREATE INDEX idx_availability_business
+ON availability(business_id);
+
+CREATE INDEX idx_availability_date
+ON availability(specific_date);
+
+CREATE INDEX idx_availability_day
+ON availability(day_of_week);
 COMMIT;

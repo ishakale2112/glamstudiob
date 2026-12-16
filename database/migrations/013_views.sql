@@ -103,4 +103,113 @@ GROUP BY
     p.portfolio_id,
     c.category_name,
     ml.look_name;
+
+CREATE VIEW vw_booking_details AS
+SELECT
+    b.booking_id,
+    b.booking_number,
+    c.customer_id,
+    c.full_name AS customer_name,
+    c.phone,
+    c.email,
+    p.package_name,
+    b.event_type,
+    b.event_date,
+    b.start_time,
+    b.end_time,
+    b.ready_by,
+    b.number_of_people,
+    b.location_type,
+    b.venue_address,
+    b.booking_source,
+    b.booking_status,
+
+    COUNT(bi.booking_item_id) AS total_services,
+
+    COALESCE(
+        SUM(bi.total_price), 0
+    ) AS service_subtotal,
+
+    COALESCE(
+        SUM(bi.duration_minutes * bi.quantity), 0
+    ) AS total_service_duration,
+
+    b.created_at
+
+FROM bookings b
+
+JOIN customers c
+    ON b.customer_id = c.customer_id
+
+LEFT JOIN packages p
+    ON b.package_id = p.package_id
+
+LEFT JOIN booking_items bi
+    ON b.booking_id = bi.booking_id
+
+GROUP BY
+    b.booking_id,
+    c.customer_id,
+    p.package_name;
+
+CREATE VIEW vw_monthly_bookings AS
+SELECT
+    DATE_TRUNC(
+        'month', event_date::timestamp
+    )::date AS booking_month,
+
+    COUNT(*) AS total_bookings,
+
+    COUNT(*) FILTER (
+        WHERE booking_status = 'requested'
+    ) AS requested_bookings,
+
+    COUNT(*) FILTER (
+        WHERE booking_status = 'confirmed'
+    ) AS confirmed_bookings,
+
+    COUNT(*) FILTER (
+        WHERE booking_status = 'completed'
+    ) AS completed_bookings,
+
+    COUNT(*) FILTER (
+        WHERE booking_status = 'cancelled'
+    ) AS cancelled_bookings,
+
+    COUNT(*) FILTER (
+        WHERE booking_status = 'rejected'
+    ) AS rejected_bookings,
+
+    SUM(number_of_people) FILTER (
+        WHERE booking_status = 'completed'
+    ) AS total_people_served
+
+FROM bookings
+
+GROUP BY 1;
+CREATE VIEW vw_upcoming_bookings AS
+SELECT
+    b.booking_id,
+    b.booking_number,
+    c.full_name AS customer_name,
+    c.phone,
+    b.event_type,
+    b.event_date,
+    b.start_time,
+    b.end_time,
+    b.venue_address,
+    b.booking_status
+
+FROM bookings b
+
+JOIN customers c
+    ON b.customer_id = c.customer_id
+
+WHERE b.end_time > NOW()
+
+AND b.booking_status IN (
+    'approved',
+    'awaiting_advance',
+    'confirmed'
+);
 commit;
